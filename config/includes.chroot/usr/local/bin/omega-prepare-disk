@@ -1,0 +1,21 @@
+#!/bin/sh
+# Cria partições no disco virtio da VM (Boxes: /dev/vda) quando ele ainda não
+# tem /dev/vda1. Só atua em /dev/vd* (nunca na mídia live nem em discos SCSI).
+LOG=/tmp/omega-prepare-disk.log
+{
+  echo "=== $(date) ==="
+  for disk in /dev/vd[a-z]; do
+    [ -b "$disk" ] || continue
+    grep -q "${disk} " /proc/mounts && continue
+    if [ ! -e "${disk}1" ]; then
+      echo "Criando GPT e partições em $disk..."
+      parted -s "$disk" mklabel gpt
+      parted -s "$disk" mkpart EFI fat32 1MiB 513MiB
+      parted -s "$disk" mkpart root ext4 513MiB 100%
+      parted -s "$disk" set 1 esp on
+      lsblk "$disk"
+    else
+      echo "$disk já tem partições; nada a fazer."
+    fi
+  done
+} > "$LOG" 2>&1

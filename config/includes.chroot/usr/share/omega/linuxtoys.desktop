@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Linux Toys
+GenericName=Utilitários Linux Toys
+Comment=Drivers, jogos, codecs e ajustes rápidos
+Exec=/usr/bin/linuxtoys --gui
+Icon=linuxtoys
+Terminal=false
+Categories=Qt;System;Utility;
+StartupNotify=true

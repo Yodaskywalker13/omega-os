@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Ômega OS Wallpaper
+Exec=/usr/local/bin/omega-set-wallpaper
+Terminal=false
+NoDisplay=true
+X-KDE-autostart-phase=2

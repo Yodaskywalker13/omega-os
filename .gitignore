@@ -1,0 +1,11 @@
+# Artefatos do live-build
+work/
+iso_out/
+*.iso
+*.img
+*.squashfs
+*.contents
+*.files
+*.packages
+*.list
+wget-log

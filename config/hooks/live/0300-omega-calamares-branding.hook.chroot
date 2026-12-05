@@ -1,0 +1,31 @@
+#!/bin/sh
+set -e
+
+if [ -f /etc/calamares/settings.conf ]; then
+  sed -i 's/^[[:space:]]*branding:[[:space:]]*.*/branding: omega/' /etc/calamares/settings.conf
+  if ! grep -q '^instances:' /etc/calamares/settings.conf; then
+    cat >> /etc/calamares/settings.conf << 'EOF'
+
+# Restaura os atalhos do Ômega Welcome e Linux Toys no sistema instalado.
+instances:
+- id: omega-postinstall
+  module: shellprocess
+  config: omega-postinstall.conf
+EOF
+  fi
+  if ! grep -q 'shellprocess@omega-postinstall' /etc/calamares/settings.conf; then
+    sed -i '/^[[:space:]]*- unpackfs$/a\  - shellprocess@omega-postinstall' \
+      /etc/calamares/settings.conf
+  fi
+fi
+
+if [ -f /usr/bin/add-calamares-desktop-icon ]; then
+  sed -i 's/Name=Install Debian/Name=Instalar Ômega OS/g' /usr/bin/add-calamares-desktop-icon
+fi
+
+# Wallpaper padrão do Plasma para sessões novas (look-and-feel Breeze).
+for f in /usr/share/plasma/look-and-feel/org.kde.breeze*/contents/defaults; do
+  if [ -f "$f" ]; then
+    sed -i 's/^Image=.*/Image=omega/' "$f"
+  fi
+done

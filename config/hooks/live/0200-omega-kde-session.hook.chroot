@@ -1,0 +1,32 @@
+#!/bin/sh
+set -e
+
+# O live-config 11.0.5 usa "plasma.desktop" no autologin do SDDM, mas no
+# Plasma 6 essa entrada é a sessão Wayland. A sessão X11 chama-se
+# "plasmax11.desktop" e é mais compatível com o console SPICE/QXL da VM.
+if [ -x /usr/bin/startplasma-x11 ]; then
+  ln -sf /usr/bin/startplasma-x11 /usr/bin/x-session-manager
+fi
+
+if [ -f /usr/lib/live/config/0085-sddm ]; then
+  sed -i 's/plasma\.desktop/plasmax11.desktop/g' /usr/lib/live/config/0085-sddm
+fi
+
+# Garante o SDDM como gerenciador de display e um autologin de fallback.
+SDDM_UNIT=""
+if [ -f /usr/lib/systemd/system/sddm.service ]; then
+  SDDM_UNIT="/usr/lib/systemd/system/sddm.service"
+elif [ -f /lib/systemd/system/sddm.service ]; then
+  SDDM_UNIT="/lib/systemd/system/sddm.service"
+fi
+if [ -n "${SDDM_UNIT}" ]; then
+  systemctl enable sddm.service || true
+  ln -sf "${SDDM_UNIT}" /etc/systemd/system/display-manager.service
+fi
+
+mkdir -p /etc/sddm.conf.d
+cat > /etc/sddm.conf.d/10-omega.conf << EOF
+[Autologin]
+User=user
+Session=plasmax11.desktop
+EOF

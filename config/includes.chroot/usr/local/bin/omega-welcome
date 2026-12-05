@@ -1,0 +1,514 @@
+#!/usr/bin/env python3
+"""Ômega Welcome — boas-vindas e tour guiado do Ômega OS.
+
+Python 3 + PyQt5. Autocontido; nenhum serviço externo é necessário.
+"""
+
+import shlex
+import shutil
+import sys
+from pathlib import Path
+
+try:
+    from PyQt5.QtCore import Qt, QProcess
+    from PyQt5.QtGui import QFont, QIcon, QPalette, QColor, QPixmap
+    from PyQt5.QtWidgets import (
+        QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
+        QLabel, QPushButton, QFrame, QCheckBox, QStackedWidget, QMessageBox,
+        QScrollArea, QSizePolicy,
+    )
+except ImportError as exc:  # pragma: no cover - apenas em sistemas sem PyQt5
+    sys.stderr.write("[omega-welcome] PyQt5 não disponível: %s\n" % exc)
+    sys.exit(1)
+
+
+BG = "#12151c"
+CARD = "#1a1f2b"
+BLUE = "#38bdf8"
+GOLD = "#d4af37"
+TEXT = "#e6edf3"
+MUTED = "#94a3b8"
+LOGO = "/usr/share/pixmaps/omega-logo.png"
+DISABLE_MARKER = Path.home() / ".config" / "omega-welcome-disabled"
+
+
+def start_program(program, args=None):
+    """Lança um programa externo com tratamento de erro amigável."""
+    args = args or []
+    resolved = program if program.startswith("/") else shutil.which(program)
+    if not resolved or not Path(resolved).exists():
+        QMessageBox.warning(
+            None,
+            "Ômega Welcome",
+            "Não foi possível encontrar '%s' neste sistema." % program,
+        )
+        return False
+    ok, _pid = QProcess.startDetached(resolved, args)
+    if not ok:
+        QMessageBox.warning(
+            None, "Ômega Welcome", "Falha ao iniciar '%s'." % program
+        )
+    return ok
+
+
+def first_available(candidates):
+    """Devolve o primeiro executável disponível de uma lista de candidatos."""
+    for item in candidates:
+        exe = item if item.startswith("/") else shutil.which(item)
+        if exe and Path(exe).exists():
+            return exe
+    return None
+
+
+def card(title, description, button_text, action):
+    """Cria um cartão com título, descrição e botão de ação."""
+    box = QFrame()
+    box.setObjectName("card")
+    layout = QVBoxLayout(box)
+    layout.setContentsMargins(18, 16, 18, 16)
+    layout.setSpacing(8)
+
+    heading = QLabel(title)
+    heading.setObjectName("cardTitle")
+    body = QLabel(description)
+    body.setObjectName("cardBody")
+    body.setWordWrap(True)
+
+    button = QPushButton(button_text)
+    button.setObjectName("actionButton")
+    button.clicked.connect(action)
+
+    layout.addWidget(heading)
+    layout.addWidget(body)
+    layout.addStretch(1)
+    layout.addWidget(button, alignment=Qt.AlignLeft)
+    return box
+
+
+def page(title, subtitle, content):
+    """Monta uma página padrão do tour."""
+    widget = QWidget()
+    layout = QVBoxLayout(widget)
+    layout.setContentsMargins(36, 28, 36, 28)
+    layout.setSpacing(14)
+
+    head = QLabel(title)
+    head.setObjectName("pageTitle")
+    sub = QLabel(subtitle)
+    sub.setObjectName("pageSubtitle")
+    sub.setWordWrap(True)
+
+    layout.addWidget(head)
+    layout.addWidget(sub)
+    layout.addSpacing(6)
+
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QFrame.NoFrame)
+    holder = QWidget()
+    inner = QVBoxLayout(holder)
+    inner.setContentsMargins(0, 0, 8, 0)
+    inner.setSpacing(12)
+    for item in content:
+        inner.addWidget(item)
+    inner.addStretch(1)
+    scroll.setWidget(holder)
+    layout.addWidget(scroll, 1)
+    return widget
+
+
+def rich(text, object_name="paragraph"):
+    label = QLabel(text)
+    label.setObjectName(object_name)
+    label.setWordWrap(True)
+    label.setTextFormat(Qt.RichText)
+    label.setOpenExternalLinks(True)
+    return label
+
+
+class OmegaWelcome(QMainWindow):
+    """Janela principal do tour."""
+
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Ômega Welcome")
+        self.setWindowIcon(QIcon(LOGO) if Path(LOGO).exists() else QIcon())
+        self.resize(980, 660)
+        self.setMinimumSize(860, 580)
+        self._pages = []
+        self._build_ui()
+        self._apply_style()
+
+    # ------------------------------------------------------------------ UI
+    def _build_ui(self):
+        root = QWidget()
+        main = QHBoxLayout(root)
+        main.setContentsMargins(0, 0, 0, 0)
+        main.setSpacing(0)
+
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        side = QVBoxLayout(sidebar)
+        side.setContentsMargins(22, 24, 22, 24)
+        side.setSpacing(10)
+
+        logo = QLabel()
+        if Path(LOGO).exists():
+            pix = QPixmap(LOGO).scaled(
+                72, 72, Qt.KeepAspectRatio, Qt.SmoothTransformation
+            )
+            logo.setPixmap(pix)
+        logo.setAlignment(Qt.AlignCenter)
+        side.addWidget(logo)
+
+        brand = QLabel("ÔMEGA OS")
+        brand.setObjectName("brand")
+        brand.setAlignment(Qt.AlignCenter)
+        side.addWidget(brand)
+
+        tagline = QLabel("Born from Debian")
+        tagline.setObjectName("tagline")
+        tagline.setAlignment(Qt.AlignCenter)
+        side.addWidget(tagline)
+        side.addSpacing(18)
+
+        self.step_buttons = []
+        step_names = [
+            "Boas-vindas",
+            "Primeiros passos",
+            "Linux Toys",
+            "Explorando",
+            "Créditos",
+        ]
+        for index, name in enumerate(step_names):
+            button = QPushButton("%d. %s" % (index + 1, name))
+            button.setObjectName("step")
+            button.setCheckable(True)
+            button.clicked.connect(lambda _checked, i=index: self.goto(i))
+            side.addWidget(button)
+            self.step_buttons.append(button)
+
+        side.addStretch(1)
+        self.autostart = QCheckBox("Iniciar automaticamente ao ligar")
+        self.autostart.setObjectName("autostart")
+        self.autostart.setChecked(not DISABLE_MARKER.exists())
+        self.autostart.stateChanged.connect(self._toggle_autostart)
+        side.addWidget(self.autostart)
+        main.addWidget(sidebar, 0)
+
+        self.stack = QStackedWidget()
+        self._pages = [
+            self._page_welcome(),
+            self._page_first_steps(),
+            self._page_linux_toys(),
+            self._page_exploring(),
+            self._page_credits(),
+        ]
+        for widget in self._pages:
+            self.stack.addWidget(widget)
+        main.addWidget(self.stack, 1)
+
+        footer = QFrame()
+        footer.setObjectName("footer")
+        foot = QHBoxLayout(footer)
+        foot.setContentsMargins(24, 12, 24, 12)
+        self.previous = QPushButton("‹ Anterior")
+        self.previous.setObjectName("nav")
+        self.previous.clicked.connect(self.previous_page)
+        self.next = QPushButton("Próximo ›")
+        self.next.setObjectName("navPrimary")
+        self.next.clicked.connect(self.next_page)
+        foot.addWidget(self.previous)
+        foot.addStretch(1)
+        foot.addWidget(self.next)
+
+        container = QVBoxLayout(root)
+        container.setContentsMargins(0, 0, 0, 0)
+        container.setSpacing(0)
+        container.addLayout(main, 1)
+        container.addWidget(footer)
+        self.setCentralWidget(container)
+        self.goto(0)
+
+    # --------------------------------------------------------------- pages
+    def _page_welcome(self):
+        content = [
+            rich(
+                "<b>Ômega OS</b> é um sistema Debian 13 (Trixie) com KDE Plasma "
+                "enxuto: sem bloatware, pronto para produtividade, "
+                "desenvolvimento e jogos no Linux."
+            ),
+            rich(
+                "A filosofia é simples: <span style='color:%s'>base estável</span>, "
+                "<span style='color:%s'>interface limpa</span> e "
+                "<span style='color:%s'>controle total nas mãos de quem usa</span>."
+                % (BLUE, GOLD, TEXT),
+            ),
+        ]
+        go = QPushButton("Iniciar o Tour  ›")
+        go.setObjectName("actionButton")
+        go.clicked.connect(self.next_page)
+        content.append(go)
+        return page(
+            "Bem-vindo ao Ômega OS",
+            "Born from Debian. Minimalista, rápido e forjado para controle total.",
+            content,
+        )
+
+    def _page_first_steps(self):
+        update_cmd = 'sudo apt update && sudo apt upgrade -y'
+        content = [
+            card(
+                "1. Conectar à Internet",
+                "Configure Wi-Fi ou Bluetooth pelo painel de rede do KDE Plasma.",
+                "Abrir rede e Bluetooth",
+                lambda: self._launch_first([
+                    "kcmshell6 kcm_networkmanagement",
+                    "systemsettings kcm_networkmanagement",
+                    "nm-connection-editor",
+                ]),
+            ),
+            card(
+                "2. Atualizar o sistema",
+                "Mantenha o Ômega OS seguro e atualizado com um único clique.",
+                "Atualizar agora",
+                lambda: self._launch_first([
+                    "konsole -e /bin/bash -c " + repr(update_cmd),
+                    "plasma-discover",
+                ]),
+            ),
+            card(
+                "3. Aparência e temas",
+                "Ajuste temas, ícones, cursores e o wallpaper oficial do Ômega OS.",
+                "Abrir aparência",
+                lambda: self._launch_first([
+                    "kcmshell6 kcm_lookandfeel",
+                    "systemsettings",
+                ]),
+            ),
+        ]
+        return page(
+            "Primeiros passos e personalização",
+            "Três ações rápidas para deixar o sistema do seu jeito.",
+            content,
+        )
+
+    def _page_linux_toys(self):
+        content = [
+            rich(
+                "O <b>Linux Toys</b> é o canivete suíço do Ômega OS. Em poucos cliques "
+                "você instala drivers, codecs, ferramentas de desenvolvimento, "
+                "otimizações para Steam/Proton e jogos, além de ajustes rápidos do sistema."
+            ),
+            rich(
+                "Ele já vem <span style='color:%s'>instalado na ISO</span> e também "
+                "fica no menu de aplicativos. Use-o para preparar o sistema depois "
+                "de instalar o Ômega OS." % BLUE,
+            ),
+        ]
+        open_button = QPushButton("Abrir Linux Toys  ›")
+        open_button.setObjectName("actionButton")
+        open_button.clicked.connect(
+            lambda: self._launch_first(["linuxtoys --gui", "linuxtoys"])
+        )
+        content.append(open_button)
+
+        credit = QFrame()
+        credit.setObjectName("credit")
+        credit_layout = QVBoxLayout(credit)
+        credit_layout.setContentsMargins(16, 12, 16, 12)
+        thanks = QLabel(
+            "🙏 Agradecimento especial a <b>psygreg</b> pela criação e manutenção "
+            "do projeto open-source Linux Toys, que torna a vida da comunidade "
+            "Linux muito mais fácil."
+        )
+        thanks.setObjectName("creditText")
+        thanks.setWordWrap(True)
+        credit_layout.addWidget(thanks)
+        content.append(credit)
+        return page(
+            "Turbine seu sistema com Linux Toys",
+            "Drivers, jogos, codecs e ajustes — tudo em um só lugar.",
+            content,
+        )
+
+    def _page_exploring(self):
+        shortcuts = rich(
+            "<table cellspacing='6' cellpadding='0'>"
+            "<tr><td style='color:%s'><b>Super</b></td><td>Menu de aplicações</td></tr>"
+            "<tr><td style='color:%s'><b>Alt+Espaço</b></td><td>KRunner (busca e comandos)</td></tr>"
+            "<tr><td style='color:%s'><b>Ctrl+Alt+T</b></td><td>Abrir terminal</td></tr>"
+            "<tr><td style='color:%s'><b>Print</b></td><td>Captura de tela</td></tr>"
+            "</table>" % (BLUE, BLUE, BLUE, BLUE)
+        )
+        install = rich(
+            "Para instalar programas: <b>apt</b> no terminal, "
+            "<b>Flatpak/Flathub</b> (já configurado) ou pelo próprio "
+            "<b>Linux Toys</b>."
+        )
+        terminal = QPushButton("Abrir terminal")
+        terminal.setObjectName("actionButton")
+        terminal.clicked.connect(
+            lambda: self._launch_first(["konsole", "xterm", "qterminal"])
+        )
+        return page(
+            "Explorando o sistema",
+            "Atalhos que aceleram seu dia a dia no Plasma.",
+            [shortcuts, install, terminal],
+        )
+
+    def _page_credits(self):
+        people = [
+            ("José Álvaro Costa Leal Ferreira",
+             "Criador e Desenvolvedor Principal (Main Coder) do Ômega OS."),
+            ("Cleiton Cauã",
+             "Designer da Marca, Identidade Visual e Idealizador Gráfico."),
+            ("Darlan Augusto Campos da Silva",
+             "Primeiro Apoiador e Incentivador do Projeto."),
+            ("psygreg",
+             "Criador do Linux Toys, ferramenta essencial integrada ao sistema."),
+            ("Comunidade Debian & KDE",
+             "Pela base sólida e pelo ambiente gráfico de código aberto."),
+        ]
+        content = []
+        for name, role in people:
+            item = QFrame()
+            item.setObjectName("credit")
+            layout = QVBoxLayout(item)
+            layout.setContentsMargins(16, 12, 16, 12)
+            n = QLabel(name)
+            n.setObjectName("creditName")
+            r = QLabel(role)
+            r.setObjectName("creditText")
+            r.setWordWrap(True)
+            layout.addWidget(n)
+            layout.addWidget(r)
+            content.append(item)
+        content.append(
+            rich(
+                "<span style='color:%s'>Ômega OS — Born from Debian.</span>"
+                % GOLD,
+                "closing",
+            )
+        )
+        return page(
+            "Créditos e equipe do projeto",
+            "Quem tornou tudo isso possível.",
+            content,
+        )
+
+    # -------------------------------------------------------------- actions
+    def _launch_first(self, commands):
+        for command in commands:
+            parts = shlex.split(command)
+            if not parts:
+                continue
+            program = parts[0]
+            args = parts[1:]
+            if first_available([program]):
+                return start_program(program, args)
+        QMessageBox.warning(
+            self,
+            "Ômega Welcome",
+            "Nenhum dos programas disponíveis para esta ação foi encontrado.",
+        )
+        return False
+
+    def _toggle_autostart(self, state):
+        try:
+            DISABLE_MARKER.parent.mkdir(parents=True, exist_ok=True)
+            if state == Qt.Checked:
+                if DISABLE_MARKER.exists():
+                    DISABLE_MARKER.unlink()
+            else:
+                DISABLE_MARKER.write_text("disabled\n", encoding="utf-8")
+        except OSError as exc:
+            QMessageBox.warning(
+                self, "Ômega Welcome", "Não foi possível salvar a preferência: %s" % exc
+            )
+
+    def goto(self, index):
+        index = max(0, min(index, len(self._pages) - 1))
+        self.stack.setCurrentIndex(index)
+        for number, button in enumerate(self.step_buttons):
+            button.setChecked(number == index)
+        self.previous.setEnabled(index > 0)
+        self.next.setText(
+            "Concluir" if index == len(self._pages) - 1 else "Próximo ›"
+        )
+
+    def next_page(self):
+        if self.stack.currentIndex() == len(self._pages) - 1:
+            self.close()
+        else:
+            self.goto(self.stack.currentIndex() + 1)
+
+    def previous_page(self):
+        self.goto(self.stack.currentIndex() - 1)
+
+    # ---------------------------------------------------------------- style
+    def _apply_style(self):
+        palette = QPalette()
+        palette.setColor(QPalette.Window, QColor(BG))
+        palette.setColor(QPalette.WindowText, QColor(TEXT))
+        palette.setColor(QPalette.Base, QColor(CARD))
+        palette.setColor(QPalette.Text, QColor(TEXT))
+        palette.setColor(QPalette.Button, QColor(CARD))
+        palette.setColor(QPalette.ButtonText, QColor(TEXT))
+        self.setPalette(palette)
+
+        self.setStyleSheet(
+            """
+            QMainWindow, QWidget#centralwidget { background: %s; color: %s; }
+            QFrame#sidebar { background: %s; border-right: 1px solid #2a3344; }
+            QLabel#brand { color: %s; font-size: 20px; font-weight: bold;
+                           letter-spacing: 3px; }
+            QLabel#tagline { color: %s; font-size: 11px; }
+            QLabel#pageTitle { color: %s; font-size: 28px; font-weight: bold; }
+            QLabel#pageSubtitle { color: %s; font-size: 14px; }
+            QLabel#cardTitle { color: %s; font-size: 15px; font-weight: bold; }
+            QLabel#cardBody { color: %s; font-size: 12px; }
+            QLabel#paragraph { color: %s; font-size: 13px; line-height: 150%%; }
+            QLabel#creditName { color: %s; font-size: 14px; font-weight: bold; }
+            QLabel#creditText { color: %s; font-size: 12px; }
+            QLabel#closing { color: %s; font-size: 13px; font-weight: bold;
+                             padding-top: 12px; }
+            QFrame#card, QFrame#credit { background: %s; border: 1px solid #2a3344;
+                                         border-radius: 10px; }
+            QPushButton { background: %s; color: %s; border: 1px solid #2a3344;
+                          border-radius: 8px; padding: 9px 16px; }
+            QPushButton:hover { border: 1px solid %s; }
+            QPushButton#step { text-align: left; }
+            QPushButton#step:checked { background: #243044; border: 1px solid %s;
+                                       color: %s; }
+            QPushButton#navPrimary, QPushButton#actionButton {
+                background: %s; color: #08131f; font-weight: bold;
+                border: none; padding: 10px 20px;
+            }
+            QPushButton#navPrimary:hover, QPushButton#actionButton:hover {
+                background: #7dd3fc;
+            }
+            QPushButton:disabled { color: #4b5563; border: 1px solid #1f2633; }
+            QCheckBox#autostart { color: %s; spacing: 8px; }
+            QFrame#footer { background: %s; border-top: 1px solid #2a3344; }
+            QScrollBar:vertical { background: %s; width: 8px; }
+            QScrollBar::handle:vertical { background: #334155; border-radius: 4px; }
+            """ % (BG, TEXT, CARD, GOLD, MUTED, BLUE, MUTED, BLUE, MUTED,
+                   TEXT, GOLD, MUTED, GOLD, CARD, CARD, TEXT, BLUE, BLUE,
+                   BLUE, BLUE, MUTED, CARD, CARD)
+        )
+        self.setFont(QFont("Noto Sans", 10))
+
+
+def main():
+    if "--autostart" in sys.argv and DISABLE_MARKER.exists():
+        return 0
+    application = QApplication(sys.argv)
+    application.setApplicationName("Ômega Welcome")
+    window = OmegaWelcome()
+    window.show()
+    return application.exec_()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

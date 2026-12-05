@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Ômega Welcome
+Comment=Abre o guia de boas-vindas no primeiro login
+Exec=/usr/local/bin/omega-welcome --autostart
+Terminal=false
+X-KDE-autostart-phase=2

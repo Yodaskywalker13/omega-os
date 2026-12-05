@@ -1,0 +1,27 @@
+#!/bin/sh
+# Executado pelo Calamares dentro do sistema instalado (dontChroot: false).
+set -e
+mkdir -p /usr/share/applications /etc/xdg/autostart \
+         /etc/skel/.config/autostart /etc/skel/Desktop
+if [ -f /usr/share/omega/omega-welcome.desktop ]; then
+  cp /usr/share/omega/omega-welcome.desktop /usr/share/applications/omega-welcome.desktop
+  cp /usr/share/omega/omega-welcome.desktop /etc/skel/Desktop/omega-welcome.desktop
+fi
+if [ -f /usr/share/omega/omega-welcome-autostart.desktop ]; then
+  cp /usr/share/omega/omega-welcome-autostart.desktop /etc/xdg/autostart/omega-welcome.desktop
+  cp /usr/share/omega/omega-welcome-autostart.desktop /etc/skel/.config/autostart/omega-welcome.desktop
+fi
+if [ -f /usr/share/omega/linuxtoys.desktop ]; then
+  cp /usr/share/omega/linuxtoys.desktop /usr/share/applications/toys.linux.LinuxToys.desktop
+  cp /usr/share/omega/linuxtoys.desktop /etc/skel/Desktop/LinuxToys.desktop
+fi
+
+# Repositórios padrão do Debian (sem a entrada file:/run/live/medium).
+cat > /etc/apt/sources.list << 'EOF'
+deb http://deb.debian.org/debian/ trixie main contrib non-free non-free-firmware
+deb-src http://deb.debian.org/debian/ trixie main contrib non-free non-free-firmware
+deb http://security.debian.org/ trixie-security main contrib non-free non-free-firmware
+deb-src http://security.debian.org/ trixie-security main contrib non-free non-free-firmware
+deb http://deb.debian.org/debian/ trixie-updates main contrib non-free non-free-firmware
+deb-src http://deb.debian.org/debian/ trixie-updates main contrib non-free non-free-firmware
+EOF

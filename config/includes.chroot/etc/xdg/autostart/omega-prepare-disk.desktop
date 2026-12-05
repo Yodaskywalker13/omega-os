@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Ômega OS Prepare Disk
+Exec=/usr/local/bin/omega-prepare-disk
+Terminal=false
+NoDisplay=true
+X-KDE-autostart-phase=1

@@ -1,0 +1,22 @@
+#!/bin/sh
+set -e
+echo 'root:live' | chpasswd
+# A sessão live roda como root, então o /etc/skel não é aplicado.
+mkdir -p /root/Desktop
+cp /usr/share/applications/calamares-install-debian.desktop /root/Desktop/
+chmod +x /root/Desktop/calamares-install-debian.desktop
+# LinuxToys e Ômega Welcome só aparecem DEPOIS da instalação: esconder no live.
+mkdir -p /usr/share/omega
+if [ -f /usr/share/applications/toys.linux.LinuxToys.desktop ]; then
+  mv -f /usr/share/applications/toys.linux.LinuxToys.desktop /usr/share/omega/linuxtoys.desktop
+fi
+rm -f /root/Desktop/LinuxToys.desktop /root/Desktop/omega-welcome.desktop
+rm -f /etc/xdg/autostart/omega-welcome.desktop
+# O PAM do SDDM bloqueia root por padrão; permitir login/autologin como root.
+if [ -f /etc/pam.d/sddm ]; then
+  sed -i '/pam_succeed_if\.so user != root/d' /etc/pam.d/sddm
+fi
+if [ -f /etc/sddm.conf.d/10-omega.conf ]; then
+  sed -i 's/^User=user$/User=root/' /etc/sddm.conf.d/10-omega.conf
+  printf '\n[Users]\nMinimumUid=0\n' >> /etc/sddm.conf.d/10-omega.conf
+fi

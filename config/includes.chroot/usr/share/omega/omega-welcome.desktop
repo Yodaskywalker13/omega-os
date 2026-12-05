@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Ômega Welcome
+GenericName=Boas-vindas e Tour
+Comment=Guia interativo de boas-vindas do Ômega OS
+Exec=/usr/local/bin/omega-welcome
+Icon=omega-logo
+Terminal=false
+Categories=Qt;System;
+StartupNotify=true

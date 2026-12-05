@@ -1,0 +1,10 @@
+#!/bin/sh
+# Espera o plasmashell estar a correr antes de usar a API do Plasma.
+i=0
+while [ "$i" -lt 30 ] && ! pgrep -x plasmashell >/dev/null 2>&1; do
+  sleep 1
+  i=$((i + 1))
+done
+sleep 2
+plasma-apply-wallpaperimage \
+  /usr/share/wallpapers/omega/contents/images/omega-wallpaper.jpeg >/dev/null 2>&1 || true

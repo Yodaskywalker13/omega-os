@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+if [ -f boot/grub/config.cfg ]; then
+  if ! grep -q '^set timeout_style=hidden' boot/grub/config.cfg; then
+    sed -i 's/^set default=0$/set default=0\nset timeout=0\nset timeout_style=hidden/' \
+      boot/grub/config.cfg
+  fi
+fi
+if [ -f boot/grub/grub.cfg ]; then
+  sed -i '/^[[:space:]]*linux.*boot=live components/{/username=root/!s/$/ username=root/}' \
+    boot/grub/grub.cfg
+fi
