@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""Ômega Launcher — lançador de aplicações leve do Ômega OS.
+
+Lê os arquivos .desktop do sistema, permite buscar por nome e abre o programa
+escolhido. Usa PyQt5, a mesma base do Ômega Welcome, para funcionar em qualquer
+ambiente gráfico instalado pelo instalador.
+"""
+
+from __future__ import annotations
+
+import shlex
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+try:
+    from PyQt5.QtCore import Qt
+    from PyQt5.QtGui import QIcon, QKeyEvent
+    from PyQt5.QtWidgets import (
+        QApplication,
+        QLabel,
+        QLineEdit,
+        QListWidget,
+        QListWidgetItem,
+        QVBoxLayout,
+        QWidget,
+    )
+except ImportError as exc:  # pragma: no cover - só em sistemas sem PyQt5
+    sys.stderr.write(f"[omega-launcher] PyQt5 não disponível: {exc}\n")
+    sys.exit(1)
+
+APPLICATION_DIRS = (
+    Path("/usr/share/applications"),
+    Path("/usr/local/share/applications"),
+    Path.home() / ".local/share/applications",
+)
+TERMINALS = ("x-terminal-emulator", "konsole", "xfce4-terminal", "gnome-terminal", "foot")
+FIELD_CODES = ("%f", "%F", "%u", "%U", "%d", "%D", "%n", "%N", "%i", "%c", "%k", "%v", "%m")
+
+
+@dataclass
+class AppEntry:
+    name: str
+    comment: str
+    icon: str
+    exec_line: str
+    terminal: bool
+
+    def launch(self) -> str | None:
+        """Abre o aplicativo; devolve uma mensagem de erro ou None."""
+        try:
+            parts = shlex.split(self.exec_line)
+        except ValueError as exc:
+            return f"Comando inválido: {exc}"
+        parts = [part for part in parts if part not in FIELD_CODES]
+        if not parts:
+            return "O aplicativo não possui comando de execução."
+        if self.terminal:
+            terminal = next((t for t in TERMINALS if shutil.which(t)), None)
+            if terminal is None:
+                return "Nenhum terminal gráfico encontrado."
+            parts = [terminal, "-e"] + parts
+        program = shutil.which(parts[0])
+        if program is None and not Path(parts[0]).exists():
+            return f"Programa não encontrado: {parts[0]}"
+        try:
+            subprocess.Popen(
+                [program or parts[0], *parts[1:]],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except OSError as exc:
+            return f"Falha ao abrir: {exc}"
+        return None
+
+
+def _read_entry(path: Path) -> AppEntry | None:
+    values: dict[str, str] = {}
+    in_section = False
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        line = line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            in_section = line == "[Desktop Entry]"
+            continue
+        if not in_section or "=" not in line or line.startswith("#"):
+            continue
+        key, value = line.split("=", 1)
+        values.setdefault(key.strip(), value.strip())
+    if values.get("Type", "Application") != "Application":
+        return None
+    if values.get("NoDisplay", "").lower() == "true" or values.get("Hidden", "").lower() == "true":
+        return None
+    exec_line = values.get("Exec", "")
+    name = values.get("Name[pt_BR]") or values.get("Name[pt]") or values.get("Name") or path.stem
+    if not exec_line or not name:
+        return None
+    return AppEntry(
+        name=name,
+        comment=values.get("Comment[pt_BR]") or values.get("Comment[pt]") or values.get("Comment", ""),
+        icon=values.get("Icon", "application-x-executable"),
+        exec_line=exec_line,
+        terminal=values.get("Terminal", "").lower() == "true",
+    )
+
+
+def load_entries() -> list[AppEntry]:
+    entries: list[AppEntry] = []
+    seen: set[str] = set()
+    for directory in APPLICATION_DIRS:
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.glob("*.desktop")):
+            entry = _read_entry(path)
+            if entry and entry.name not in seen:
+                seen.add(entry.name)
+                entries.append(entry)
+    return sorted(entries, key=lambda item: item.name.casefold())
+
+
+class SearchBox(QLineEdit):
+    """Campo de busca que repassa as setas para a lista de aplicativos."""
+
+    def __init__(self, list_widget: QListWidget):
+        super().__init__()
+        self.list_widget = list_widget
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() in (Qt.Key_Down, Qt.Key_Up, Qt.Key_PageDown, Qt.Key_PageUp):
+            self.list_widget.keyPressEvent(event)
+            return
+        super().keyPressEvent(event)
+
+
+class OmegaLauncher(QWidget):
+    def __init__(self, entries: list[AppEntry]):
+        super().__init__()
+        self.entries = entries
+        self.setWindowTitle("Ômega Launcher")
+        self.setWindowIcon(QIcon.fromTheme("system-search"))
+        self.resize(660, 480)
+        self.setWindowFlags(self.windowFlags() | Qt.WindowStaysOnTopHint)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(10)
+
+        title = QLabel("Ômega Launcher")
+        title.setObjectName("title")
+        layout.addWidget(title)
+
+        self.list_widget = QListWidget()
+        self.list_widget.setObjectName("apps")
+        self.search = SearchBox(self.list_widget)
+        self.search.setPlaceholderText("Buscar aplicativos...")
+        self.search.setObjectName("search")
+        self.search.textChanged.connect(self._filter)
+        layout.addWidget(self.search)
+        layout.addWidget(self.list_widget, 1)
+
+        self.status = QLabel("Digite para buscar · Enter abre · Esc fecha")
+        self.status.setObjectName("status")
+        layout.addWidget(self.status)
+
+        self.search.returnPressed.connect(self._launch_current)
+        self.list_widget.itemActivated.connect(lambda _item: self._launch_current())
+
+        self._apply_style()
+        self._populate(self.entries)
+        self.search.setFocus()
+
+    def _apply_style(self) -> None:
+        self.setStyleSheet(
+            """
+            QWidget { background: #12151c; color: #e6edf3; font-size: 13px; }
+            QLabel#title { color: #38bdf8; font-size: 22px; font-weight: bold;
+                           letter-spacing: 2px; }
+            QLineEdit#search { background: #1a1f2b; border: 1px solid #2a3344;
+                               border-radius: 8px; padding: 10px 14px; font-size: 15px; }
+            QLineEdit#search:focus { border: 1px solid #38bdf8; }
+            QListWidget#apps { background: #1a1f2b; border: 1px solid #2a3344;
+                               border-radius: 8px; padding: 6px; }
+            QListWidget#apps::item { padding: 9px 10px; border-radius: 6px; }
+            QListWidget#apps::item:selected { background: #243044; color: #ffffff; }
+            QLabel#status { color: #94a3b8; font-size: 11px; }
+            """
+        )
+
+    def _populate(self, entries: list[AppEntry]) -> None:
+        self.list_widget.clear()
+        for entry in entries:
+            item = QListWidgetItem(QIcon.fromTheme(entry.icon), entry.name)
+            item.setToolTip(entry.comment)
+            item.setData(Qt.UserRole, entry)
+            self.list_widget.addItem(item)
+        if self.list_widget.count():
+            self.list_widget.setCurrentRow(0)
+
+    def _filter(self, text: str) -> None:
+        needle = text.casefold().strip()
+        if not needle:
+            self._populate(self.entries)
+            return
+        matches = [
+            entry
+            for entry in self.entries
+            if needle in entry.name.casefold() or needle in entry.comment.casefold()
+        ]
+        self._populate(matches)
+
+    def _launch_current(self) -> None:
+        item = self.list_widget.currentItem()
+        if item is None:
+            return
+        entry: AppEntry = item.data(Qt.UserRole)
+        error = entry.launch()
+        if error:
+            self.status.setText(error)
+            return
+        QApplication.instance().quit()
+
+
+def main() -> int:
+    application = QApplication(sys.argv)
+    application.setApplicationName("Ômega Launcher")
+    window = OmegaLauncher(load_entries())
+    window.show()
+    return application.exec_()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

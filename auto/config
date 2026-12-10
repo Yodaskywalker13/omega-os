@@ -1,0 +1,24 @@
+#!/bin/sh
+# Configuração do live-build do Ômega OS.
+# Executado automaticamente por `lb config` (veja scripts/02_prepare.sh).
+set -e
+
+lb config noauto \
+	--distribution trixie \
+	--architecture amd64 \
+	--binary-images iso-hybrid \
+	--archive-areas "main contrib non-free non-free-firmware" \
+	--bootloaders "grub-pc grub-efi" \
+	--debian-installer none \
+	--debian-installer-gui false \
+	--memtest none \
+	--initsystem systemd \
+	--chroot-filesystem squashfs \
+	--chroot-squashfs-compression-type zstd \
+	--apt-recommends false \
+	--firmware-chroot false \
+	--bootappend-live "boot=live components username=root" \
+	--iso-application "Omega OS" \
+	--iso-publisher "Omega OS - https://github.com/Yodaskywalker13/omega-os" \
+	--iso-volume "OMEGA_OS" \
+	"$@"

@@ -1,0 +1,44 @@
+#!/bin/sh
+# Aplica o layout "estilo Windows" no KDE Plasma do Ômega OS.
+# É executado uma única vez no primeiro login e depois se remove do autostart.
+set -u
+
+export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
+
+if command -v kwriteconfig6 >/dev/null 2>&1; then
+  KWRITE=kwriteconfig6
+elif command -v kwriteconfig5 >/dev/null 2>&1; then
+  KWRITE=kwriteconfig5
+else
+  KWRITE=""
+fi
+
+if [ -n "$KWRITE" ]; then
+  # Duplo clique no Dolphin e nos diálogos do KDE.
+  "$KWRITE" --file kdeglobals --group KDE --key SingleClick false
+  "$KWRITE" --file kdeglobals --group KDE --key LookAndFeelPackage org.kde.breezedark.desktop
+  "$KWRITE" --file kdeglobals --group General --key ColorScheme BreezeDark
+  "$KWRITE" --file dolphinrc --group General --key DoubleClickToOpenItems true
+  # Botões de janela à direita, como no Windows (minimizar/maximizar/fechar).
+  "$KWRITE" --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnLeft ""
+  "$KWRITE" --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnRight "IAX"
+  "$KWRITE" --file kwinrc --group Windows --key ClickRaise true
+fi
+
+# Tema escuro global.
+if command -v plasma-apply-lookandfeel >/dev/null 2>&1; then
+  plasma-apply-lookandfeel -a org.kde.breezedark.desktop >/dev/null 2>&1 || true
+fi
+
+# Barra inferior com o lançador à esquerda (o Plasma 6 já usa esse layout).
+if command -v qdbus6 >/dev/null 2>&1; then
+  qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+    'var p = panels(); if (p.length > 0) { p[0].location = "bottom"; }' \
+    >/dev/null 2>&1 || true
+elif command -v qdbus >/dev/null 2>&1; then
+  qdbus org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+    'var p = panels(); if (p.length > 0) { p[0].location = "bottom"; }' \
+    >/dev/null 2>&1 || true
+fi
+
+rm -f "$HOME/.config/autostart/omega-windows-layout.desktop"

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Ômega Launcher
+GenericName=Lançador de aplicações
+Comment=Busca e abre aplicativos instalados
+Exec=/usr/local/bin/omega-launcher
+Icon=system-search
+Terminal=false
+Categories=Qt;System;Utility;
+StartupNotify=true

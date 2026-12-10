@@ -1,6 +1,15 @@
 # Artefatos do live-build
 work/
 iso_out/
+binary/
+chroot/
+cache/
+.build/
+config/binary/
+config/bootstrap/
+config/chroot/
+config/common/
+config/source/
 *.iso
 *.img
 *.squashfs
@@ -9,3 +18,23 @@ iso_out/
 *.packages
 *.list
 wget-log
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Logs e caches
+*.log
+.cache/
+
+# Metadados gerados pelo live-build
+/binary.modified_timestamps
+/chroot.packages.install
+/chroot.packages.live
+/live-image-*
+/config/package-lists/live.list.chroot
+/config/hooks/normal/
+/config/hooks/live/0010-disable-kexec-tools.hook.chroot
+/config/hooks/live/0050-disable-sysvinit-tmpfs.hook.chroot

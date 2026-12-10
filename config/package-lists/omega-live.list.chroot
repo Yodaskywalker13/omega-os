@@ -1,0 +1,70 @@
+# Ômega OS · sistema live enxuto (modo texto)
+# Base mínima: kernel, systemd, rede, firmwares essenciais e ferramentas de
+# terminal. O ambiente gráfico e o perfil são escolhidos no instalador.
+
+# Suporte a sistema live
+live-boot
+live-config
+live-config-systemd
+
+# Kernel e initramfs
+linux-image-amd64
+initramfs-tools
+
+# Firmwares essenciais (Wi-Fi, vídeo, som e periféricos comuns)
+firmware-linux-free
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+firmware-amd-graphics
+firmware-intel-sound
+firmware-misc-nonfree
+
+# Rede
+network-manager
+wpasupplicant
+wireless-regdb
+rfkill
+
+# Discos, criptografia e instalação
+cryptsetup
+parted
+gdisk
+dosfstools
+e2fsprogs
+rsync
+debootstrap
+lvm2
+mdadm
+
+# Bootloader (instalado no sistema final pelo instalador)
+grub-efi-amd64-bin
+grub-pc-bin
+grub2-common
+efibootmgr
+os-prober
+
+# Terminal e utilitários
+python3
+curl
+wget
+ca-certificates
+gnupg
+xz-utils
+zstd
+file
+less
+nano
+vim-tiny
+htop
+tmux
+sudo
+locales
+console-setup
+keyboard-configuration
+kbd
+pciutils
+usbutils
+dmidecode
+openssh-client

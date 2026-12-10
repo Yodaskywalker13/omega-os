@@ -1,0 +1,41 @@
+#!/bin/sh
+# Configura o sistema live em modo texto: root autologado na tty1 e o
+# instalador aberto automaticamente uma única vez.
+set -e
+
+# Autologin de root na tty1.
+mkdir -p /etc/systemd/system/getty@tty1.service.d
+cat > /etc/systemd/system/getty@tty1.service.d/autologin.conf << 'EOF'
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
+EOF
+
+# Garante que a tty1 suba no boot.
+mkdir -p /etc/systemd/system/getty.target.wants
+ln -sf /lib/systemd/system/getty@.service /etc/systemd/system/getty.target.wants/getty@tty1.service
+
+# Abre o instalador uma vez ao entrar na tty1.
+cat > /root/.bash_profile << 'EOF'
+if [ -z "${DISPLAY:-}" ] && [ "$(tty)" = "/dev/tty1" ] && [ ! -e /run/omega-installer-started ]; then
+  touch /run/omega-installer-started
+  /usr/local/bin/omega-installer
+fi
+EOF
+chmod +x /usr/local/bin/omega-installer
+
+# O live é em modo texto: nada de display manager.
+rm -f /etc/systemd/system/display-manager.service
+ln -sf /lib/systemd/system/multi-user.target /etc/systemd/system/default.target
+
+cat > /etc/motd << 'EOF'
+
+  Ômega OS · Live (modo texto)
+
+  O instalador abre automaticamente. Para chamá-lo de novo:
+      omega-installer
+
+  Para configurar a rede:
+      nmtui
+
+EOF
