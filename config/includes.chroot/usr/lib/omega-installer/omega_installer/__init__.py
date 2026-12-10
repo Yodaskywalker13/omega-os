@@ -10,4 +10,4 @@ Módulos:
     main         fluxo interativo
 """
 
-__version__ = "5.0"
+__version__ = "5.0.1"

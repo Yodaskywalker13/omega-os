@@ -105,9 +105,9 @@ O script executa `publicar .`, cria a tag `v<versão>` e publica a Release com a
 ISO e o checksum anexados:
 
 ```bash
-gh release create v5.0 iso_out/omega-os-amd64-5.0.iso \
+gh release create v5.0.1 iso_out/omega-os-amd64-5.0.iso \
   iso_out/omega-os-amd64-5.0.iso.sha256 \
-  --title "Ômega OS v5.0" \
+  --title "Ômega OS v5.0.1" \
   --notes "ISO enxuta com instalador TUI (modos Offline e Online: Padrão, Gamer, Windows User e Full)."
 ```
 

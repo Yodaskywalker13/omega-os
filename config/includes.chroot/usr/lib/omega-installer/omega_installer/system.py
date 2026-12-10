@@ -6,6 +6,7 @@ mantém os módulos de interface e de perfis livres de detalhes de implementaç�
 
 from __future__ import annotations
 
+import email.utils
 import json
 import os
 import re
@@ -13,6 +14,8 @@ import shutil
 import socket
 import subprocess
 import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,6 +34,7 @@ __all__ = [
     "open_nmtui",
     "output",
     "run",
+    "sync_clock",
     "umount_chroot",
 ]
 
@@ -310,3 +314,42 @@ def partition_device(disk: str, number: int) -> str:
     if re.search(r"\d$", base):
         return f"{base}p{number}"
     return f"{base}{number}"
+
+
+def network_time() -> int | None:
+    """Obtém a hora UTC atual pelo cabeçalho HTTP ``Date`` de um servidor Debian."""
+    for url in ("http://deb.debian.org/debian/", "http://security.debian.org/debian-security/"):
+        request = urllib.request.Request(
+            url, method="HEAD", headers={"User-Agent": "omega-installer"}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                header = response.headers.get("Date")
+        except (urllib.error.URLError, OSError, TimeoutError) as exc:
+            log(f"aviso: não foi possível obter a hora de {url}: {exc}")
+            continue
+        if not header:
+            continue
+        parsed = email.utils.parsedate_to_datetime(header)
+        if parsed is not None:
+            return int(parsed.timestamp())
+    return None
+
+
+def sync_clock() -> bool:
+    """Ajusta o relógio do sistema se estiver fora da hora da rede.
+
+    O apt moderno (sqv) recusa assinaturas "not live yet" quando o relógio da
+    máquina está atrasado em relação ao repositório Debian.
+    """
+    remote = network_time()
+    if remote is None:
+        return False
+    drift = remote - int(time.time())
+    if abs(drift) <= 120:
+        return True
+    log(f"Ajustando o relógio do sistema em {drift:+d} segundos (hora da rede).")
+    result = run(["date", "-u", "-s", f"@{remote}"], check=False, capture=True)
+    if result.returncode != 0:
+        return False
+    return True

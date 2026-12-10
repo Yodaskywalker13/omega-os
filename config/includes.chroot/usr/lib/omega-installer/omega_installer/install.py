@@ -60,6 +60,14 @@ def install(config: InstallConfig) -> None:
 
         ui.section("Instalando o sistema base")
         if config.online:
+            ui.info("Sincronizando o relógio com a rede...")
+            if system.sync_clock():
+                ui.success("Relógio do sistema conferido.")
+            else:
+                ui.warn(
+                    "Não foi possível sincronizar o relógio. Se o apt reclamar de "
+                    "assinatura, ajuste a data da máquina e tente de novo."
+                )
             _install_base_online(config)
         else:
             _install_base_offline(config)
@@ -382,6 +390,7 @@ def _configure_services(config: InstallConfig) -> None:
     else:
         system.chroot(target, ["/usr/bin/systemctl", "set-default", "multi-user.target"], check=False)
     system.chroot(target, ["/usr/bin/systemctl", "enable", "fstrim.timer"], check=False)
+    system.chroot(target, ["/usr/bin/systemctl", "enable", "systemd-timesyncd.service"], check=False)
     system.chroot(target, ["/usr/bin/systemd-machine-id-setup"], check=False)
 
 

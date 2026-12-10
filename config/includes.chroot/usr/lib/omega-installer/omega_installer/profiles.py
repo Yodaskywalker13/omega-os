@@ -228,6 +228,7 @@ BASE_PACKAGES: tuple[str, ...] = (
     "network-manager",
     "wpasupplicant",
     "wireless-regdb",
+    "systemd-timesyncd",
     "rfkill",
     "rsync",
     "wget",

@@ -24,6 +24,7 @@ firmware-misc-nonfree
 # Rede
 network-manager
 wpasupplicant
+systemd-timesyncd
 wireless-regdb
 rfkill
 
